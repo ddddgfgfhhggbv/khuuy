@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>منصة الألعاب بالواقع المعزز - واجهة التلفزيون الذكي</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght=400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background: radial-gradient(circle at center, #0f172a 0%, #020617 100%);
+            color: white;
+            overflow: hidden;
+            user-select: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* تأثير الزجاج الفاخر المخصص للتلفاز والشاشات الكبيرة */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 15px 50px rgba(0, 0, 0, 0.7);
+        }
+
+        /* إخفاء أشرطة التمرير لجميع المتصفحات */
+        ::-webkit-scrollbar { width: 0px; background: transparent; }
+
+        /* حركات متناسقة لبطاقات الألعاب تلائم التلفاز */
+        .game-card {
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        
+        .game-card:hover, .game-card.ar-hover {
+            transform: translateY(-8px) scale(1.04);
+            border-color: #22d3ee;
+            background: rgba(30, 41, 59, 0.6);
+        }
+
+        /* مؤشر الواقع المعزز الفاخر بتأثير التوهج النيون */
+        #ar-cursor {
+            position: fixed;
+            width: 65px;
+            height: 65px;
+            pointer-events: none;
+            z-index: 99999;
+            transform: translate(-50%, -50%);
+            display: none; /* يظهر بمجرد رصد كاميرا اليد */
+        }
+        
+        /* نقطة المنتصف للمؤشر (الدائرة الزرقاء) قابلة للتكبير الديناميكي */
+        .cursor-dot {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 16px; height: 16px;
+            background-color: #22d3ee;
+            border-radius: 50%;
+            box-shadow: 0 0 20px #22d3ee, 0 0 40px #06b6d4;
+            transition: width 0.15s ease, height 0.15s ease;
+        }
+
+        /* دائرة التحميل بالنظام التفاعلي */
+        .cursor-svg {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            transform: rotate(-90deg);
+        }
+
+        .cursor-progress {
+            fill: none;
+            stroke: #10b981;
+            stroke-width: 4.5;
+            stroke-dasharray: 170;
+            stroke-dashoffset: 170;
+            transition: stroke-dashoffset 0.08s linear;
+        }
+
+        /* تصميم زر الخروج العائم على شكل (X) ذكي ومناسب للشاشات الكبيرة */
+        #floating-close-btn {
+            position: fixed;
+            top: 30px;
+            left: 30px;
+            width: 65px;
+            height: 65px;
+            background: rgba(239, 68, 68, 0.8);
+            backdrop-filter: blur(12px);
+            border: 2px solid rgba(248, 113, 113, 0.4);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: 900;
+            color: white;
+            z-index: 90000;
+            box-shadow: 0 0 25px rgba(239, 68, 68, 0.4);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), background 0.2s;
+        }
+
+        #floating-close-btn.ar-hover {
+            transform: scale(1.15);
+            background: rgba(239, 68, 68, 1);
+            border-color: #ef4444;
+            box-shadow: 0 0 35px rgba(239, 68, 68, 0.8);
+        }
+
+        /* تأثير النبض الخاص بالمستشعرات */
+        @keyframes pulse-dot {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+        .status-dot { animation: pulse-dot 2s infinite; }
+
+        /* حركات التغذية البصرية عند الحل الصحيح والخطأ */
+        @keyframes success-pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.06); background-color: rgba(16, 185, 129, 0.2); border-color: #10b981; }
+            100% { transform: scale(1); }
+        }
+        .success-trigger { animation: success-pop 0.4s ease-out; }
+
+        @keyframes error-shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            75% { transform: translateX(8px); }
+        }
+        .error-trigger { animation: error-shake 0.3s ease-in-out; }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col">
+
+    <!-- القائمة العلوية السينمائية المخصصة للتلفزيون -->
+    <header id="main-header" class="glass-panel w-full py-6 px-12 flex justify-between items-center z-50 transition-transform duration-500">
+        <div class="flex items-center gap-6">
+            <svg width="60" height="60" viewBox="0 0 100 100" fill="none">
+                <rect x="10" y="20" width="80" height="55" rx="10" stroke="#06b6d4" stroke-width="4.5" fill="rgba(6, 182, 212, 0.08)"/>
+                <path d="M30 75 L20 90 M70 75 L80 90" stroke="#06b6d4" stroke-width="4.5" stroke-linecap="round"/>
+                <circle cx="50" cy="47" r="16" stroke="#ec4899" stroke-width="3.5" fill="rgba(236, 72, 153, 0.15)"/>
+                <circle cx="50" cy="47" r="6" fill="#ec4899"/>
+                <path d="M10 47 L28 47 M72 47 L90 47" stroke="#ec4899" stroke-width="2" stroke-dasharray="4 4"/>
+                <circle cx="80" cy="30" r="3.5" fill="#10b981"/>
+            </svg>
+            <div>
+                <h1 class="text-3xl font-black bg-clip-text text-transparent bg-gradient-to-l from-cyan-400 to-purple-500 tracking-wider">
+                    AR GAMING VORTEX
+                </h1>
+                <p class="text-sm text-gray-400">منصة واقع معزز حركية مخصصة لشاشات التلفزيون الذكي</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-8">
+            <div class="flex items-center gap-4 glass-panel px-6 py-3 rounded-full border border-gray-700/50">
+                <div class="w-4 h-4 rounded-full bg-emerald-500 status-dot"></div>
+                <span class="text-base font-black text-emerald-400" id="ar-status-text">جاري تشغيل المستشعرات الذكية...</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 relative overflow-hidden flex flex-col">
+        
+        <!-- واجهة القائمة الرئيسية لأيقونات الألعاب -->
+        <div id="menu-view" class="h-full w-full absolute inset-0 overflow-hidden pt-10 transition-opacity duration-500">
+            <div id="scroll-container" class="h-full overflow-y-auto px-12 pb-40">
+                <div class="max-w-7xl mx-auto">
+                    <div class="flex justify-between items-end mb-12 flex-wrap gap-6">
+                        <div>
+                            <h2 class="text-5xl font-black text-white mb-4">مكتبة الألعاب التفاعلية</h2>
+                            <p class="text-gray-400 text-lg">وجه يدك نحو اللعبة لمدة ثانية واحدة للتشغيل. حرك المؤشر للحواف العلوية والسفلية للتمرير بسلاسة.</p>
+                        </div>
+                        
+                        <!-- لوحة التحكم بحجم المؤشر بالجهة المقابلة (الصوب الثاني) مع تفعيل التأثير النيوني المضيء -->
+                        <div class="flex items-center gap-6 glass-panel px-8 py-4 rounded-[2rem] border border-gray-700/50 shadow-2xl select-none">
+                            <span class="text-xl font-black text-gray-300">مقياس المؤشر:</span>
+                            <button class="ar-interact w-12 h-12 rounded-full bg-slate-800/80 border border-gray-700/60 flex items-center justify-center font-black text-3xl hover:bg-slate-700 text-cyan-400 transition-all hover:scale-110 active:scale-95 shadow-[0_0_15px_rgba(6,182,212,0.3)]" onclick="adjustCursorSize(10)">+</button>
+                            <button class="ar-interact w-12 h-12 rounded-full bg-slate-800/80 border border-gray-700/60 flex items-center justify-center font-black text-3xl hover:bg-slate-700 text-rose-400 transition-all hover:scale-110 active:scale-95 shadow-[0_0_15px_rgba(239,68,68,0.3)]" onclick="adjustCursorSize(-10)">-</button>
+                        </div>
+                    </div>
+
+                    <div id="games-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-8">
+                        <!-- يتم ملء الشبكة برمجياً بالأسفل -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- واجهة عرض اللعبة (تغطي الشاشة كاملة لتوفير أقصى تركيز) -->
+        <div id="game-view" class="hidden absolute inset-0 bg-slate-950 z-40 transition-opacity duration-500">
+            <!-- زر الإغلاق الذكي المتاح فقط للواقع المعزز -->
+            <button id="floating-close-btn" class="hidden ar-interact" onclick="closeGame()">
+                ✖
+            </button>
+
+            <!-- حاوية استضافة الألعاب والأنشطة -->
+            <div id="game-container" class="w-full h-full relative flex items-center justify-center"></div>
+        </div>
+    </main>
+
+    <!-- واجهة رصد الكاميرا المخفية للواقع المعزز -->
+    <video id="webcam-video" autoplay playsinline style="display: none;"></video>
+
+    <!-- مؤشر تتبع اليد التفاعلي المضيء -->
+    <div id="ar-cursor">
+        <svg class="cursor-svg" viewBox="0 0 60 60">
+            <circle id="cursor-progress" class="cursor-progress" cx="30" cy="30" r="27"></circle>
+        </svg>
+        <div class="cursor-dot"></div>
+    </div>
+
+    <script>
+        // الأبجدية العربية للعبة
+        const ARABIC_LETTERS = "أبتثجحخدذرزسشصضطظعغفقكلمنهوي".split("");
+        const ENGLISH_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+
+        // قاموس الأسماء الصوتية الدقيقة للحروف بالتشكيل لضمان جودة ونطق فصيح ومفهوم باللغة العربية
+        const ARABIC_LETTER_SOUNDS = {
+            "أ": "الأَلِف", "ب": "البَاء", "ت": "التَّاء", "ث": "الثَّاء", "ج": "الجِيم", 
+            "ح": "الحَاء", "خ": "الخَاء", "د": "الدَّال", "ذ": "الذَّال", "ر": "الرَّاء", 
+            "ز": "الزَّاي", "س": "السِّين", "ش": "الشِّين", "ص": "الصَّاد", "ض": "ضَاد", 
+            "ط": "الطَّاء", "ظ": "الظَّاء", "ع": "العَيْن", "غ": "الغَيْن", "ف": "الفَاء", 
+            "ق": "القَاف", "ك": "كَاف", "ل": "اللَّام", "m": "المِيم", 
+            "ن": "النُّون", "ه": "الهَاء", "و": "الوَاو", "ي": "اليَاء"
+        };
+
+        // قاموس الألوان العربية مع كود الهكس الخاص بها
+        const ARABIC_COLORS = {
+            "أحمر": { name: "الأَحْمَر", hex: "#ef4444" },
+            "أزرق": { name: "الأَزْرَق", hex: "#3b82f6" },
+            "أخضر": { name: "الأَخْضَر", hex: "#10b981" },
+            "أصفر": { name: "الأَصْفَر", hex: "#eab308" },
+            "برتقالي": { name: "البُرْتُقَالِي", hex: "#f97316" },
+            "بنفسجي": { name: "البَنَفْسَجِي", hex: "#a855f7" },
+            "وردي": { name: "الوَرْدِي", hex: "#ec4899" },
+            "أبيض": { name: "الأَبْيَض", hex: "#ffffff" }
+        };
+
+        // قاموس الألوان الإنجليزية
+        const ENGLISH_COLORS = {
+            "red": { name: "Red", hex: "#ef4444" },
+            "blue": { name: "Blue", hex: "#3b82f6" },
+            "green": { name: "Green", hex: "#10b981" },
+            "yellow": { name: "Yellow", hex: "#eab308" },
+            "orange": { name: "Orange", hex: "#f97316" },
+            "purple": { name: "Purple", hex: "#a855f7" },
+            "pink": { name: "Pink", hex: "#ec4899" },
+            "white": { name: "White", hex: "#ffffff" }
+        };
+
+        // قائمة الأشكال المتاحة باللغتين مع دوال رسم الـ SVG
+        const SHAPES_LIST_AR = ["مربع", "مثلث", "مستطيل", "دائرة", "نجمة", "قلب", "معين", "هلال"];
+        const SHAPES_LIST_EN = ["Square", "Triangle", "Rectangle", "Circle", "Star", "Heart", "Diamond", "Crescent"];
+
+        // دالة مساعدة لإنشاء رسوم نيون هندسية SVG للأشكال
+        function getShapeSVG(shapeName, color = "#22d3ee") {
+            const lower = shapeName.toLowerCase();
+            if (lower.includes("مربع") || lower.includes("square")) {
+                return `<svg viewBox="0 0 100 100" class="w-full h-full"><rect x="22" y="22" width="56" height="56" rx="8" fill="none" stroke="${color}" stroke-width="6" filter="drop-shadow(0 0 8px ${color})"/></svg>`;
+            }
+            if (lower.includes("مثلث") || lower.includes("triangle")) {
+                return `<svg viewBox="0 0 100 100" class="w-full h-full"><polygon points="50,15 15,80 85,80" fill="none" stroke="${color}" stroke-width="6" stroke-linejoin="round" filter="drop-shadow(0 0 8px ${color})"/></svg>`;
+            }
+            if (lower.includes("مستطيل") || lower.includes("rectangle")) {
+                return `<svg viewBox="0 0 100 100" class="w-full h-full"><rect x="12" y="27" width="76" height="46" rx="6" fill="none" stroke="${color}" stroke-width="6" filter="drop-shadow(0 0 8px ${color})"/></svg>`;
+            }
+            if (lower.includes("دائرة") || lower.includes("circle")) {
+                return `<svg viewBox="0 0 100 100" class="w-full h-full"><circle cx="50" cy="50" r="35" fill="none" stroke="${color}" stroke-width="6" filter="drop-shadow(0 0 8px ${color})"/></svg>`;
+            }
+            if (lower.includes("نجمة") || lower.includes("star")) {
+                return `<svg viewBox="0 0 100 100" class="w-full h-full"><polygon points="50,10 63,38 93,38 69,56 78,86 50,68 22,86 31,56 7,38 37,38" fill="none" stroke="${color}" stroke-width="5" stroke-linejoin="round" filter="drop-shadow(0 0 8px ${color})"/></svg>`;
+            }
+            if (lower.includes("قلب") || lower.includes("heart")) {
+                return `<svg viewBox="0 0 100 100" class="w-full h-full"><path d="M12,30 A15,15 0 0,1 42,30 A15,15 0 0,1 72,30 Q72,50 42,75 Q12,50 12,30 Z" transform="translate(8, 2) scale(0.85)" fill="none" stroke="${color}" stroke-width="6" stroke-linejoin="round" filter="drop-shadow(0 0 8px ${color})"/></svg>`;
+            }
+            if (lower.includes("معين") || lower.includes("diamond")) {
+                return `<svg viewBox="0 0 100 100" class="w-full h-full"><polygon points="50,15 80,50 50,85 20,50" fill="none" stroke="${color}" stroke-width="6" stroke-linejoin="round" filter="drop-shadow(0 0 8px ${color})"/></svg>`;
+            }
+            if (lower.includes("هلال") || lower.includes("crescent")) {
+                return `<svg viewBox="0 0 100 100" class="w-full h-full"><path d="M30,20 A30,30 0 1,0 80,70 A24,24 0 1,1 30,20 Z" fill="none" stroke="${color}" stroke-width="6" stroke-linejoin="round" filter="drop-shadow(0 0 8px ${color})"/></svg>`;
+            }
+            return "";
+        }
+        
+        // ==========================================
+        // 1. توليد قائمة الألعاب بالمنصة (12 لعبة مدمجة بالكامل)
+        // ==========================================
+        const gamesGrid = document.getElementById('games-grid');
+        const totalSlots = 30;
+
+        const GAMES_INFO = {
+            1: { title: "تحدي الحروف", status: "العب الآن", style: "border-cyan-500 shadow-[0_0_20px_rgba(6,182,212,0.3)] bg-slate-900/40", lang: "AR" },
+            2: { title: "تحدي الحروف السمعي", status: "العب الآن", style: "border-purple-500 shadow-[0_0_20px_rgba(168,85,247,0.3)] bg-slate-900/40", lang: "AR" },
+            3: { title: "تحدي الحروف الإنجليزية", status: "العب الآن", style: "border-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.3)] bg-slate-900/40", lang: "EN" },
+            4: { title: "تحدي الحروف الإنجليزية السمعي", status: "العب الآن", style: "border-amber-500 shadow-[0_0_20px_rgba(245,158,11,0.3)] bg-slate-900/40", lang: "EN" },
+            5: { title: "تحدي الألوان", status: "العب الآن", style: "border-pink-500 shadow-[0_0_20px_rgba(236,72,153,0.3)] bg-slate-900/40", lang: "AR" },
+            6: { title: "تحدي الألوان السمعي", status: "العب الآن", style: "border-blue-500 shadow-[0_0_20px_rgba(59,130,246,0.3)] bg-slate-900/40", lang: "AR" },
+            7: { title: "تحدي الألوان الإنجليزية", status: "العب الآن", style: "border-teal-500 shadow-[0_0_20px_rgba(20,184,166,0.3)] bg-slate-900/40", lang: "EN" },
+            8: { title: "تحدي الألوان الإنجليزية السمعي", status: "العب الآن", style: "border-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.3)] bg-slate-900/40", lang: "EN" },
+            9: { title: "تحدي الأشكال", status: "العب الآن", style: "border-indigo-500 shadow-[0_0_20px_rgba(99,102,241,0.3)] bg-slate-900/40", lang: "AR" },
+            10: { title: "تحدي الأشكال السمعي", status: "العب الآن", style: "border-violet-500 shadow-[0_0_20px_rgba(139,92,246,0.3)] bg-slate-900/40", lang: "AR" },
+            11: { title: "تحدي الأشكال الإنجليزية", status: "العب الآن", style: "border-cyan-600 shadow-[0_0_20px_rgba(8,145,178,0.3)] bg-slate-900/40", lang: "EN" },
+            12: { title: "تحدي الأشكال الإنجليزية السمعي", status: "العب الآن", style: "border-fuchsia-500 shadow-[0_0_20px_rgba(217,70,239,0.3)] bg-slate-900/40", lang: "EN" }
+        };
+
+        for(let i = 1; i <= totalSlots; i++) {
+            const hasGame = GAMES_INFO[i];
+            const title = hasGame ? hasGame.title : `لعبة ${i}`;
+            const status = hasGame ? hasGame.status : "قريباً";
+            const borderStyle = hasGame ? hasGame.style : "border-gray-800/60 opacity-60";
+            
+            let svgIcon = `
+                <svg viewBox="0 0 100 100" class="w-16 h-16 opacity-20 mb-4">
+                    <circle cx="50" cy="50" r="40" fill="none" stroke="#4b5563" stroke-width="4" stroke-dasharray="10 5"/>
+                    <rect x="35" y="40" width="30" height="20" rx="5" fill="#4b5563"/>
+                    <circle cx="42" cy="50" r="4" fill="#090d16"/>
+                    <circle cx="58" cy="50" r="4" fill="#090d16"/>
+                </svg>
+            `;
+            
+            if (i === 1) { // تحدي الحروف العربية
+                svgIcon = `
+                    <svg viewBox="0 0 100 100" class="w-24 h-24 mb-4">
+                        <circle cx="50" cy="50" r="42" fill="none" stroke="#06b6d4" stroke-width="4" stroke-dasharray="10 6" class="animate-[spin_15s_linear_infinite]"/>
+                        <text x="50" y="59" font-family="Tajawal" font-size="38" font-weight="900" fill="#fff" text-anchor="middle" filter="drop-shadow(0px 0px 8px #06b6d4)">أ</text>
+                    </svg>
+                `;
+            } else if (i === 2) { // تحدي الحروف العربية السمعي
+                svgIcon = `
+                    <svg viewBox="0 0 100 100" class="w-24 h-24 mb-4">
+                        <circle cx="50" cy="50" r="42" fill="none" stroke="#a855f7" stroke-width="4" stroke-dasharray="10 6" class="animate-[spin_15s_linear_infinite]"/>
+                        <path d="M35 50 A15 15 0 0 1 65 50 M35 50 L35 58 Q35 61 38 61 L38 52" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" filter="drop-shadow(0px 0px 8px #a855f7)"/>
+                    </svg>
+                `;
+            } else if (i === 3) { // تحدي الحروف الإنجليزية
+                svgIcon = `
+                    <svg viewBox="0 0 100 100" class="w-24 h-24 mb-4">
+                        <circle cx="50" cy="50" r="42" fill="none" stroke="#10b981" stroke-width="4" stroke-dasharray="10 6" class="animate-[spin_15s_linear_infinite]"/>
+                        <text x="50" y="59" font-family="Tajawal" font-size="38" font-weight="900" fill="#fff" text-anchor="middle" filter="drop-shadow(0px 0px 8px #10b981)">A</text>
+                    </svg>
+                `;
+            } else if (i === 4) { // تحدي الحروف الإنجليزية السمعي
+                svgIcon = `
+                    <svg viewBox="0 0 100 100" class="w-24 h-24 mb-4">
+                        <circle cx="50" cy="50" r="42" fill="none" stroke="#f59e0b" stroke-width="4" stroke-dasharray="10 6" class="animate-[spin_15s_linear_infinite]"/>
+                        <path d="M35 50 A15 15 0 0 1 65 50" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" filter="drop-shadow(0px 0px 8px #f59e0b)"/>
+                        <path d="M42 45 L42 55 M50 40 L50 60 M58 45 L58 55" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+                    </svg>
+                `;
+            } else if (i === 5) { // تحدي الألوان العربية
+                svgIcon = `
+                    <svg viewBox="0 0 100 100" class="w-24 h-24 mb-4">
+                        <circle cx="50" cy="50" r="42" fill="none" stroke="#ec4899" stroke-width="4" stroke-dasharray="10 6" class="animate-[spin_15s_linear_infinite]"/>
+                        <circle cx="35" cy="45" r="14" fill="#ef4444" opacity="0.8"/>
+                        <circle cx="65" cy="45" r="14" fill="#3b82f6" opacity="0.8"/>
+                        <circle cx="50" cy="65" r="14" fill="#10b981" opacity="0.8"/>
+                    </svg>
+                `;
+            } else if (i === 6) { // تحدي الألوان العربية السمعي
+                svgIcon = `
+                    <svg viewBox="0 0 100 100" class="w-24 h-24 mb-4">
+                        <circle cx="50" cy="50" r="42" fill="none" stroke="#3b82f6" stroke-width="4" stroke-dasharray="10 6" class="animate-[spin_15s_linear_infinite]"/>
+                        <path d="M30 40 Q50 20 70 40 L60 65 Q50 75 40 65 Z" fill="none" stroke="#fff" stroke-width="4" filter="drop-shadow(0px 0px 8px #3b82f6)"/>
+                    </svg>
+                `;
+            } else if (i === 7) { // تحدي الألوان الإنجليزية
+                svgIcon = `
+                    <svg viewBox="0 0 100 100" class="w-24 h-24 mb-4">
+                        <circle cx="50" cy="50" r="42" fill="none" stroke="#14b8a6" stroke-width="4" stroke-dasharray="10 6" class="animate-[spin_15s_linear_infinite]"/>
+                        <rect x="30" y="30" width="40" height="40" rx="8" fill="#14b8a6" opacity="0.7"/>
+                    </svg>
+                `;
+            } else if (i === 8) { // تحدي الألوان الإنجليزية السمعي
+                svgIcon = `
+                    <svg viewBox="0 0 100 100" class="w-24 h-24 mb-4">
+                        <circle cx="50" cy="50" r="42" fill="none" stroke="#f43f5e" stroke-width="4" stroke-dasharray="10 6" class="animate-[spin_15s_linear_infinite]"/>
+                        <path d="M35 50 Q50 30 65 50" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/>
+                    </svg>
+                `;
+            } else if (i === 9) { // تحدي الأشكال العربية
+                svgIcon = `
+                    <svg viewBox="0 0 100 100" class="w-24 h-24 mb-4">
+                        <circle cx="50" cy="50" r="42" fill="none" stroke="#6366f1" stroke-width="4" stroke-dasharray="10 6" class="animate-[spin_15s_linear_infinite]"/>
+                        <polygon points="50,22 78,70 22,70" fill="none" stroke="#6366f1" stroke-width="4" stroke-linejoin="round"/>
+                    </svg>
+                `;
+            } else if (i === 10) { // تحدي الأشكال العربية السمعي
+                svgIcon = `
+                    <svg viewBox="0 0 100 100" class="w-24 h-24 mb-4">
+                        <circle cx="50" cy="50" r="42" fill="none" stroke="#8b5cf6" stroke-width="4" stroke-dasharray="10 6" class="animate-[spin_15s_linear_infinite]"/>
+                        <rect x="32" y="32" width="36" height="36" rx="6" fill="none" stroke="#8b5cf6" stroke-width="4"/>
+                    </svg>
+                `;
+            } else if (i === 11) { // تحدي الأشكال الإنجليزية
+                svgIcon = `
+                    <svg viewBox="0 0 100 100" class="w-24 h-24 mb-4">
+                        <circle cx="50" cy="50" r="42" fill="none" stroke="#0891b2" stroke-width="4" stroke-dasharray="10 6" class="animate-[spin_15s_linear_infinite]"/>
+                        <circle cx="50" cy="50" r="22" fill="none" stroke="#0891b2" stroke-width="4"/>
+                    </svg>
+                `;
+            } else if (i === 12) { // تحدي الأشكال الإنجليزية السمعي
+                svgIcon = `
+                    <svg viewBox="0 0 100 100" class="w-24 h-24 mb-4">
+                        <circle cx="50" cy="50" r="42" fill="none" stroke="#d946ef" stroke-width="4" stroke-dasharray="10 6" class="animate-[spin_15s_linear_infinite]"/>
+                        <polygon points="50,22 60,45 85,45 65,60 72,83 50,70 28,83 35,60 15,45 40,45" fill="none" stroke="#d946ef" stroke-width="3" stroke-linejoin="round"/>
+                    </svg>
+                `;
+            }
+
+            const isLocked = !hasGame;
+            const clickAction = isLocked ? "" : `onclick="openGame('${title}')"`;
+
+            const badgeStyle = isLocked ? 'bg-gray-800/80 text-gray-500' :
+                i % 4 === 1 ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30' :
+                i % 4 === 2 ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30' :
+                i % 4 === 3 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
+                'bg-amber-500/20 text-amber-400 border border-amber-500/30';
+
+            gamesGrid.innerHTML += `
+                <div class="game-card ar-interact glass-panel rounded-[2rem] p-6 border ${borderStyle} cursor-pointer flex flex-col items-center justify-center text-center" ${clickAction}>
+                    <div class="w-full h-40 bg-slate-950/40 rounded-2xl mb-5 flex flex-col items-center justify-center overflow-hidden">
+                        ${svgIcon}
+                    </div>
+                    <h3 class="text-2xl font-black text-white mb-2">${title}</h3>
+                    <span class="text-sm font-bold px-4 py-1.5 rounded-full ${badgeStyle}">${status}</span>
+                </div>
+            `;
+        }
+
+        // ==========================================
+        // 2. تسيير وتحميل الألعاب (التبديل الفوري للأوضاع)
+        // ==========================================
+        const menuView = document.getElementById('menu-view');
+        const gameView = document.getElementById('game-view');
+        const header = document.getElementById('main-header');
+        const gameContainer = document.getElementById('game-container');
+        const closeBtn = document.getElementById('floating-close-btn');
+
+        let isGameRunning = false;
+        let gameTimerInterval = null;
+        let currentGameIndex = 0; // معرف رقم اللعبة النشطة حالياً لتشغيل منطق اللعبة المخصص
+        let isAudioOnlyMode = false;
+
+        function openGame(title) {
+            isGameRunning = true;
+            menuView.classList.add('hidden');
+            header.style.transform = 'translateY(-100%)'; // إخفاء الهيدر بالكامل للأعلى
+            setTimeout(() => header.classList.add('hidden'), 500);
+            
+            gameView.classList.remove('hidden');
+            closeBtn.classList.remove('hidden');
+
+            // تحديد مؤشر اللعبة النشطة
+            if (title === "تحدي الحروف") { currentGameIndex = 1; isAudioOnlyMode = false; }
+            else if (title === "تحدي الحروف السمعي") { currentGameIndex = 2; isAudioOnlyMode = true; }
+            else if (title === "تحدي الحروف الإنجليزية") { currentGameIndex = 3; isAudioOnlyMode = false; }
+            else if (title === "تحدي الحروف الإنجليزية السمعي") { currentGameIndex = 4; isAudioOnlyMode = true; }
+            else if (title === "تحدي الألوان") { currentGameIndex = 5; isAudioOnlyMode = false; }
+            else if (title === "تحدي الألوان السمعي") { currentGameIndex = 6; isAudioOnlyMode = true; }
+            else if (title === "تحدي الألوان الإنجليزية") { currentGameIndex = 7; isAudioOnlyMode = false; }
+            else if (title === "تحدي الألوان الإنجليزية السمعي") { currentGameIndex = 8; isAudioOnlyMode = true; }
+            else if (title === "تحدي الأشكال") { currentGameIndex = 9; isAudioOnlyMode = false; }
+            else if (title === "تحدي الأشكال السمعي") { currentGameIndex = 10; isAudioOnlyMode = true; }
+            else if (title === "تحدي الأشكال الإنجليزية") { currentGameIndex = 11; isAudioOnlyMode = false; }
+            else if (title === "تحدي الأشكال الإنجليزية السمعي") { currentGameIndex = 12; isAudioOnlyMode = true; }
+
+            loadActiveGame();
+        }
+
+        function closeGame() {
+            isGameRunning = false;
+            if (gameTimerInterval) clearInterval(gameTimerInterval);
+            
+            gameView.classList.add('hidden');
+            closeBtn.classList.add('hidden');
+            header.classList.remove('hidden');
+            setTimeout(() => header.style.transform = 'translateY(0)', 50);
+            menuView.classList.remove('hidden');
+            gameContainer.innerHTML = '';
+        }
+
+        // ==========================================
+        // 3. محرك الألعاب ومحاكاة النغمات والأصوات بنقاء
+        // ==========================================
+        let gameScore = 0;
+        let gameTimeLeft = 60;
+        let currentTargetValue = ""; // القيمة المستهدفة الحالية (حرف، لون، أو شكل)
+
+        // محاكاة وتخليق أصوات الفوز والخطأ التعليمية عبر كارت الصوت مباشرة
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playSuccessSound() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const now = audioCtx.currentTime;
+            const notes = [523.25, 659.25, 783.99, 1046.50]; // نغمة متصاعدة ومشرقة للغاية
+            notes.forEach((freq, idx) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+                gain.gain.setValueAtTime(0, now + idx * 0.08);
+                gain.gain.linearRampToValueAtTime(0.12, now + idx * 0.08 + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.22);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now + idx * 0.08);
+                osc.stop(now + idx * 0.08 + 0.35);
+            });
+        }
+
+        function playErrorSound() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(140, now);
+            osc.frequency.linearRampToValueAtTime(95, now + 0.25);
+            gain.gain.setValueAtTime(0.15, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.35);
+        }
+
+        // دالة مخصصة لنطق الأهداف لغوياً وبشكل سليم متوافق مع شاشات التلفزيون
+        function speakTarget(value) {
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel(); // إيقاف العمليات السابقة لتفادي تراكم الأصوات
+
+            let formattedText = value;
+            let lang = 'ar-SA';
+
+            // ضبط النطق والعبارات التوضيحية بناءً على رقم اللعبة المشغلة
+            if (currentGameIndex === 1 || currentGameIndex === 2) {
+                // نطق الحروف العربية بسياق فصيح
+                const phonemeName = ARABIC_LETTER_SOUNDS[value] || value;
+                formattedText = "حَرْفُ " + phonemeName;
+            } else if (currentGameIndex === 3 || currentGameIndex === 4) {
+                // نطق الحروف الإنجليزية بمفردها مباشرة ليسهل فهمها على الطفل
+                formattedText = value;
+                lang = 'en-US';
+            } else if (currentGameIndex === 5 || currentGameIndex === 6) {
+                // نطق الألوان العربية
+                formattedText = ARABIC_COLORS[value] ? ARABIC_COLORS[value].name : value;
+            } else if (currentGameIndex === 7 || currentGameIndex === 8) {
+                // نطق الألوان الإنجليزية بمفردها
+                formattedText = value;
+                lang = 'en-US';
+            } else if (currentGameIndex === 9 || currentGameIndex === 10) {
+                // نطق الأشكال العربية
+                formattedText = "شَكْلُ " + (value.endsWith("ة") ? value : value + " ");
+            } else if (currentGameIndex === 11 || currentGameIndex === 12) {
+                // نطق الأشكال الإنجليزية بمفردها
+                formattedText = value;
+                lang = 'en-US';
+            }
+
+            const utterance = new SpeechSynthesisUtterance(formattedText);
+            utterance.lang = lang;
+            
+            // تحديد محرك الصوت المناسب المتاح على المتصفح تلقائياً
+            if (lang.startsWith('ar') && arabicVoice) {
+                utterance.voice = arabicVoice;
+            } else if (lang.startsWith('en') && englishVoice) {
+                utterance.voice = englishVoice;
+            }
+            
+            utterance.rate = 0.72; // سرعة نطق هادئة جداً ومناسبة للتعليم والتركيز العالي
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // ==========================================
+        // 4. تحميل وتنسيق بنية اللعبة النشطة
+        // ==========================================
+        function loadActiveGame() {
+            let gameTitle = "تحدي الواقع المعزز";
+            let gameDesc = "تحدي حركي ممتع يعتمد على الذكاء والتنسيق الحركي الدقيق!";
+            let themeGradient = "from-cyan-400 to-purple-500";
+            let btnGradient = "from-cyan-500 to-blue-600 shadow-[0_0_40px_rgba(6,182,212,0.5)] border-cyan-400";
+
+            if (currentGameIndex === 1) {
+                gameTitle = "تحدي الحروف AR";
+                gameDesc = "تحدي حركي ممتع ومصمم للتلفزيون والأسرة! استمع لنطق الحرف بوضوح فصيح، ثم وجه يدك لاختيار الحرف المطابق لتجتاز التحدي!";
+            } else if (currentGameIndex === 2) {
+                gameTitle = "تحدي الحروف السمعي AR";
+                gameDesc = "تحدي سمعي حركي فائق الحماس والإثارة! استمع لنطق الحرف الفصيح بتركيز شديد دون أن تراه على الشاشة، ثم وجّه يدك مباشرة نحو الحرف الصحيح من بين الخيارات لتفجيره!";
+                themeGradient = "from-purple-400 to-pink-500";
+                btnGradient = "from-purple-500 to-pink-600 shadow-[0_0_40px_rgba(236,72,153,0.5)] border-pink-400";
+            } else if (currentGameIndex === 3) {
+                gameTitle = "English Letters Challenge AR";
+                gameDesc = "A fun visual and auditory game. Listen to the letter sound, then point your hand to select the correct English letter!";
+                themeGradient = "from-emerald-400 to-teal-500";
+                btnGradient = "from-emerald-500 to-teal-600 shadow-[0_0_40px_rgba(16,185,129,0.5)] border-emerald-400";
+            } else if (currentGameIndex === 4) {
+                gameTitle = "English Auditory Letters AR";
+                gameDesc = "A powerful listening challenge! Listen carefully to the English letter spoken directly, then choose the correct card with your hand!";
+                themeGradient = "from-amber-400 to-orange-500";
+                btnGradient = "from-amber-500 to-orange-600 shadow-[0_0_40px_rgba(245,158,11,0.5)] border-amber-400";
+            } else if (currentGameIndex === 5) {
+                gameTitle = "تحدي الألوان AR";
+                gameDesc = "تحدي ممتع لتعليم الألوان للأطفال! استمع لاسم اللون وشاهد الدائرة الملونة المضيئة بوضوح، ثم وجه يدك نحو الكارت الملون المطابق لها!";
+                themeGradient = "from-pink-400 to-rose-500";
+                btnGradient = "from-pink-500 to-rose-600 shadow-[0_0_40px_rgba(236,72,153,0.5)] border-pink-400";
+            } else if (currentGameIndex === 6) {
+                gameTitle = "تحدي الألوان السمعي AR";
+                gameDesc = "تحدي الألوان السمعي! لن ترى اسم اللون أو الدائرة المطلوبة؛ استمع بتركيز فائق فقط لاسم اللون المطلوب ثم صوّب بيدك مباشرة نحو الزر الملون السليم!";
+                themeGradient = "from-blue-400 to-cyan-500";
+                btnGradient = "from-blue-500 to-cyan-600 shadow-[0_0_40px_rgba(59,130,246,0.5)] border-blue-400";
+            } else if (currentGameIndex === 7) {
+                gameTitle = "English Colors Challenge AR";
+                gameDesc = "Visual matching game for colors. Read the English color name, see the shining visual reference, and select the correct color tile!";
+                themeGradient = "from-teal-400 to-cyan-500";
+                btnGradient = "from-teal-500 to-cyan-600 shadow-[0_0_40px_rgba(20,184,166,0.5)] border-teal-400";
+            } else if (currentGameIndex === 8) {
+                gameTitle = "English Auditory Colors AR";
+                gameDesc = "Test your English listening skills. Hear the spoken color directly without any visual text, and select the correct matching color card!";
+                themeGradient = "from-rose-400 to-pink-500";
+                btnGradient = "from-rose-500 to-pink-600 shadow-[0_0_40px_rgba(244,63,94,0.5)] border-rose-400";
+            } else if (currentGameIndex === 9) {
+                gameTitle = "تحدي الأشكال الهندسية AR";
+                gameDesc = "تحدي التعرف على الأشكال الهندسية! شاهد الشكل النيوني المتوهج واستمع لاسمه الفصيح، ثم التقط الزر الهندسي الصحيح بيدك!";
+                themeGradient = "from-indigo-400 to-violet-500";
+                btnGradient = "from-indigo-500 to-violet-600 shadow-[0_0_40px_rgba(99,102,241,0.5)] border-indigo-400";
+            } else if (currentGameIndex === 10) {
+                gameTitle = "تحدي الأشكال السمعي AR";
+                gameDesc = "استمع لاسم الشكل الهندسي بعناية دون رؤيته، ثم طابق الكلمة المسموعة مع الشكل الهندسي المتوهج المطابق من بين الخيارات الثابتة!";
+                themeGradient = "from-violet-400 to-purple-500";
+                btnGradient = "from-violet-500 to-purple-600 shadow-[0_0_40px_rgba(139,92,246,0.5)] border-violet-400";
+            } else if (currentGameIndex === 11) {
+                gameTitle = "English Shapes Challenge AR";
+                gameDesc = "Point your hand to match the beautiful neon geometric shape with its spoken English name, and clear the high score!";
+                themeGradient = "from-cyan-500 to-blue-500";
+                btnGradient = "from-cyan-600 to-blue-600 shadow-[0_0_40px_rgba(8,145,178,0.5)] border-cyan-400";
+            } else if (currentGameIndex === 12) {
+                gameTitle = "English Auditory Shapes AR";
+                gameDesc = "A purely auditory geometric challenge. Hear the English shape name directly, and select the corresponding neon geometric card!";
+                themeGradient = "from-fuchsia-400 to-pink-500";
+                btnGradient = "from-fuchsia-500 to-pink-600 shadow-[0_0_40px_rgba(217,70,239,0.5)] border-fuchsia-400";
+            }
+
+            gameContainer.innerHTML = `
+                <div id="letters-start-screen" class="flex flex-col items-center justify-center text-center max-w-4xl px-8">
+                    <h2 class="text-7xl font-black mb-6 bg-clip-text text-transparent bg-gradient-to-r ${themeGradient}">${gameTitle}</h2>
+                    <p class="text-gray-400 text-2xl mb-12 leading-relaxed max-w-2xl">${gameDesc}</p>
+                    <button class="ar-interact px-14 py-6 bg-gradient-to-r ${btnGradient} rounded-[2rem] text-3xl font-black border transition-all hover:scale-105" onclick="startGameSession()">
+                        ابدأ التحدي الآن 🚀
+                    </button>
+                </div>
+            `;
+        }
+
+        function startGameSession() {
+            gameScore = 0;
+            gameTimeLeft = 60;
+            
+            const isEnglish = (currentGameIndex === 3 || currentGameIndex === 4 || currentGameIndex === 7 || currentGameIndex === 8 || currentGameIndex === 11 || currentGameIndex === 12);
+            const scoreLabel = isEnglish ? "Score:" : "النقاط:";
+            const timeLabel = isEnglish ? "Time:" : "الوقت:";
+            const secondsLabel = isEnglish ? "s" : "ثانية";
+            const listenAgainLabel = isEnglish ? "🔊 Listen Again" : "🔊 استمع للحرف مجدداً";
+            const guideLabel = isEnglish ? "Listen carefully and choose the correct answer:" : "استمع جيداً وحدد الإجابة الصحيحة بالأسفل:";
+
+            // تهيئة واجهة اللعبة التفاعلية بالكامل
+            gameContainer.innerHTML = `
+                <div class="w-full max-w-6xl px-12 flex flex-col items-center h-full justify-center relative">
+                    
+                    <!-- نظام التنبيهات البصرية الديناميكية المدمجة لعدم تعطيل اللعب -->
+                    <div id="game-feedback-toast" class="absolute top-36 px-8 py-4 rounded-2xl border text-2xl font-black flex items-center gap-3 transition-all transform scale-0 opacity-0 z-50"></div>
+
+                    <!-- لوحة المؤشرات العلوية الفخمة للتلفاز -->
+                    <div class="w-full flex justify-between items-center mb-14 bg-slate-900/60 border border-gray-800/80 p-6 rounded-[2rem] backdrop-blur-md shadow-lg">
+                        <div class="text-3xl font-black text-gray-300">${scoreLabel} <span id="game-score-display" class="text-cyan-400 text-5xl ml-2 font-black">0</span></div>
+                        <div class="flex items-center gap-4">
+                            <button class="ar-interact px-6 py-4 bg-purple-600/20 text-purple-300 border border-purple-500/40 rounded-2xl text-lg font-black flex items-center gap-3 hover:bg-purple-600/40" onclick="speakTarget(currentTargetValue)">
+                                ${listenAgainLabel}
+                            </button>
+                        </div>
+                        <div class="text-3xl font-black text-gray-300">${timeLabel} <span id="game-timer-display" class="text-rose-400 text-5xl ml-2 font-black">60</span> ${secondsLabel}</div>
+                    </div>
+
+                    <!-- توجيه اللعبة الرئيسي واللوحة المضيئة -->
+                    <div class="text-center mb-12 flex flex-col items-center">
+                        <h4 class="text-gray-400 text-2xl mb-5 font-bold">${guideLabel}</h4>
+                        <div id="target-visual-container" class="w-40 h-40 rounded-full bg-slate-900 border border-gray-800 flex items-center justify-center shadow-lg">
+                            <!-- سيتم شحنه ديناميكياً بكلمة أو مجسم نيون أو مكبر صوت -->
+                        </div>
+                    </div>
+
+                    <!-- شبكة الخيارات الثابتة والمنسقة بشكل سينمائي عريض للتلفزيون -->
+                    <div id="choices-grid" class="grid grid-cols-4 gap-8 w-full max-w-5xl">
+                        <!-- يتم حقنها ديناميكياً -->
+                    </div>
+                </div>
+            `;
+
+            if (gameTimerInterval) clearInterval(gameTimerInterval);
+            gameTimerInterval = setInterval(() => {
+                gameTimeLeft--;
+                const timerDisplay = document.getElementById('game-timer-display');
+                if (timerDisplay) timerDisplay.innerText = gameTimeLeft;
+                
+                if (gameTimeLeft <= 0) {
+                    endGameSession();
+                }
+            }, 1000);
+
+            nextGameRound();
+        }
+
+        // إطلاق إشعار نيون تفاعلي رائع عند الإجابة لضمان التفاعل البصري
+        function triggerVisualFeedback(isSuccess, message) {
+            const toast = document.getElementById('game-feedback-toast');
+            if (!toast) return;
+
+            toast.innerText = message;
+            if (isSuccess) {
+                toast.className = "absolute top-36 px-8 py-4 rounded-2xl border text-2xl font-black flex items-center gap-3 transition-all transform scale-100 opacity-100 z-50 bg-emerald-950/90 border-emerald-500 text-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.4)]";
+            } else {
+                toast.className = "absolute top-36 px-8 py-4 rounded-2xl border text-2xl font-black flex items-center gap-3 transition-all transform scale-100 opacity-100 z-50 bg-rose-950/90 border-rose-500 text-rose-400 shadow-[0_0_20px_rgba(239,68,68,0.4)]";
+            }
+
+            // إخفاء تلقائي سريع للإشعار
+            setTimeout(() => {
+                toast.className = "absolute top-36 px-8 py-4 rounded-2xl border text-2xl font-black flex items-center gap-3 transition-all transform scale-0 opacity-0 z-50";
+            }, 800);
+        }
+
+        function nextGameRound() {
+            const container = document.getElementById('target-visual-container');
+            const choicesGrid = document.getElementById('choices-grid');
+            if (!container || !choicesGrid) return;
+
+            let choices = [];
+            
+            // ------------------------------------
+            // منطق ألعاب الحروف (عربي / إنجليزي)
+            // ------------------------------------
+            if (currentGameIndex === 1 || currentGameIndex === 2) {
+                // الحروف العربية
+                const targetIdx = Math.floor(Math.random() * ARABIC_LETTERS.length);
+                currentTargetValue = ARABIC_LETTERS[targetIdx];
+                
+                speakTarget(currentTargetValue);
+                
+                if (isAudioOnlyMode) {
+                    container.innerHTML = `<span class="text-6xl text-purple-400 filter drop-shadow-[0_0_8px_#a855f7] animate-pulse">🔊</span>`;
+                    container.className = "w-40 h-40 rounded-full bg-purple-500/10 border-2 border-purple-500/30 flex items-center justify-center shadow-[0_0_30px_rgba(168,85,247,0.15)]";
+                } else {
+                    container.innerHTML = `<span class="text-7xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 to-purple-400 animate-pulse">${currentTargetValue}</span>`;
+                    container.className = "w-40 h-40 rounded-full bg-cyan-500/10 border-2 border-cyan-500/30 flex items-center justify-center shadow-[0_0_30px_rgba(6,182,212,0.15)]";
+                }
+
+                choices = [currentTargetValue];
+                while (choices.length < 4) {
+                    const r = ARABIC_LETTERS[Math.floor(Math.random() * ARABIC_LETTERS.length)];
+                    if (!choices.includes(r)) choices.push(r);
+                }
+                choices.sort(() => Math.random() - 0.5);
+
+                choicesGrid.innerHTML = choices.map(letter => `
+                    <button class="ar-interact h-44 rounded-[2rem] bg-slate-900/60 border-2 border-gray-800/80 text-6xl font-black text-white transition-all flex items-center justify-center hover:border-cyan-500/60 hover:bg-slate-900 shadow-lg" onclick="verifyChoice('${letter}', this)">
+                        ${letter}
+                    </button>
+                `).join('');
+            }
+            else if (currentGameIndex === 3 || currentGameIndex === 4) {
+                // الحروف الإنجليزية
+                const targetIdx = Math.floor(Math.random() * ENGLISH_LETTERS.length);
+                currentTargetValue = ENGLISH_LETTERS[targetIdx];
+                
+                speakTarget(currentTargetValue);
+
+                if (isAudioOnlyMode) {
+                    container.innerHTML = `<span class="text-6xl text-amber-400 filter drop-shadow-[0_0_8px_#f59e0b] animate-pulse">🔊</span>`;
+                    container.className = "w-40 h-40 rounded-full bg-amber-500/10 border-2 border-amber-500/30 flex items-center justify-center shadow-[0_0_30px_rgba(245,158,11,0.15)]";
+                } else {
+                    container.innerHTML = `<span class="text-7xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-teal-400 animate-pulse">${currentTargetValue}</span>`;
+                    container.className = "w-40 h-40 rounded-full bg-emerald-500/10 border-2 border-emerald-500/30 flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.15)]";
+                }
+
+                choices = [currentTargetValue];
+                while (choices.length < 4) {
+                    const r = ENGLISH_LETTERS[Math.floor(Math.random() * ENGLISH_LETTERS.length)];
+                    if (!choices.includes(r)) choices.push(r);
+                }
+                choices.sort(() => Math.random() - 0.5);
+
+                choicesGrid.innerHTML = choices.map(letter => `
+                    <button class="ar-interact h-44 rounded-[2rem] bg-slate-900/60 border-2 border-gray-800/80 text-6xl font-black text-white transition-all flex items-center justify-center hover:border-emerald-500/60 hover:bg-slate-900 shadow-lg" onclick="verifyChoice('${letter}', this)">
+                        ${letter}
+                    </button>
+                `).join('');
+            }
+            // ------------------------------------
+            // منطق ألعاب الألوان (عربي / إنجليزي)
+            // ------------------------------------
+            else if (currentGameIndex === 5 || currentGameIndex === 6) {
+                // الألوان العربية
+                const colorsList = Object.keys(ARABIC_COLORS);
+                const targetIdx = Math.floor(Math.random() * colorsList.length);
+                currentTargetValue = colorsList[targetIdx];
+
+                speakTarget(currentTargetValue);
+
+                if (isAudioOnlyMode) {
+                    container.innerHTML = `<span class="text-6xl text-blue-400 filter drop-shadow-[0_0_8px_#3b82f6] animate-pulse">🔊</span>`;
+                    container.className = "w-40 h-40 rounded-full bg-blue-500/10 border-2 border-blue-500/30 flex items-center justify-center shadow-[0_0_30px_rgba(59,130,246,0.15)]";
+                } else {
+                    const colorHex = ARABIC_COLORS[currentTargetValue].hex;
+                    container.innerHTML = `<div class="w-16 h-16 rounded-full border-4 border-white shadow-2xl animate-pulse" style="background-color: ${colorHex}"></div>`;
+                    container.className = "w-40 h-40 rounded-full bg-pink-500/10 border-2 border-pink-500/30 flex items-center justify-center shadow-[0_0_30px_rgba(236,72,153,0.15)]";
+                }
+
+                choices = [currentTargetValue];
+                while (choices.length < 4) {
+                    const r = colorsList[Math.floor(Math.random() * colorsList.length)];
+                    if (!choices.includes(r)) choices.push(r);
+                }
+                choices.sort(() => Math.random() - 0.5);
+
+                choicesGrid.innerHTML = choices.map(colorName => {
+                    const colorHex = ARABIC_COLORS[colorName].hex;
+                    return `
+                        <button class="ar-interact h-44 rounded-[2rem] bg-slate-900/60 border-2 border-gray-800/80 transition-all flex flex-col items-center justify-center gap-4 hover:bg-slate-900 shadow-lg" onclick="verifyChoice('${colorName}', this)">
+                            <div class="w-12 h-12 rounded-full border-2 border-white/50" style="background-color: ${colorHex}"></div>
+                            <span class="text-3xl font-black text-white">${ARABIC_COLORS[colorName].name}</span>
+                        </button>
+                    `;
+                }).join('');
+            }
+            else if (currentGameIndex === 7 || currentGameIndex === 8) {
+                // الألوان الإنجليزية
+                const colorsList = Object.keys(ENGLISH_COLORS);
+                const targetIdx = Math.floor(Math.random() * colorsList.length);
+                currentTargetValue = colorsList[targetIdx];
+
+                speakTarget(currentTargetValue);
+
+                if (isAudioOnlyMode) {
+                    container.innerHTML = `<span class="text-6xl text-rose-400 filter drop-shadow-[0_0_8px_#f43f5e] animate-pulse">🔊</span>`;
+                    container.className = "w-40 h-40 rounded-full bg-rose-500/10 border-2 border-rose-500/30 flex items-center justify-center shadow-[0_0_30px_rgba(244,63,94,0.15)]";
+                } else {
+                    const colorHex = ENGLISH_COLORS[currentTargetValue].hex;
+                    container.innerHTML = `<div class="w-16 h-16 rounded-full border-4 border-white shadow-2xl animate-pulse" style="background-color: ${colorHex}"></div>`;
+                    container.className = "w-40 h-40 rounded-full bg-teal-500/10 border-2 border-teal-500/30 flex items-center justify-center shadow-[0_0_30px_rgba(20,184,166,0.15)]";
+                }
+
+                choices = [currentTargetValue];
+                while (choices.length < 4) {
+                    const r = colorsList[Math.floor(Math.random() * colorsList.length)];
+                    if (!choices.includes(r)) choices.push(r);
+                }
+                choices.sort(() => Math.random() - 0.5);
+
+                choicesGrid.innerHTML = choices.map(colorName => {
+                    const colorHex = ENGLISH_COLORS[colorName].hex;
+                    return `
+                        <button class="ar-interact h-44 rounded-[2rem] bg-slate-900/60 border-2 border-gray-800/80 transition-all flex flex-col items-center justify-center gap-4 hover:bg-slate-900 shadow-lg" onclick="verifyChoice('${colorName}', this)">
+                            <div class="w-12 h-12 rounded-full border-2 border-white/50" style="background-color: ${colorHex}"></div>
+                            <span class="text-3xl font-black text-white">${ENGLISH_COLORS[colorName].name}</span>
+                        </button>
+                    `;
+                }).join('');
+            }
+            // ------------------------------------
+            // منطق ألعاب الأشكال (عربي / إنجليزي)
+            // ------------------------------------
+            else if (currentGameIndex === 9 || currentGameIndex === 10) {
+                // الأشكال العربية
+                const targetIdx = Math.floor(Math.random() * SHAPES_LIST_AR.length);
+                currentTargetValue = SHAPES_LIST_AR[targetIdx];
+
+                speakTarget(currentTargetValue);
+
+                if (isAudioOnlyMode) {
+                    container.innerHTML = `<span class="text-6xl text-violet-400 filter drop-shadow-[0_0_8px_#8b5cf6] animate-pulse">🔊</span>`;
+                    container.className = "w-40 h-40 rounded-full bg-violet-500/10 border-2 border-violet-500/30 flex items-center justify-center shadow-[0_0_30px_rgba(139,92,246,0.15)]";
+                } else {
+                    container.innerHTML = `<div class="w-20 h-20">${getShapeSVG(currentTargetValue, "#a855f7")}</div>`;
+                    container.className = "w-40 h-40 rounded-full bg-indigo-500/10 border-2 border-indigo-500/30 flex items-center justify-center shadow-[0_0_30px_rgba(99,102,241,0.15)]";
+                }
+
+                choices = [currentTargetValue];
+                while (choices.length < 4) {
+                    const r = SHAPES_LIST_AR[Math.floor(Math.random() * SHAPES_LIST_AR.length)];
+                    if (!choices.includes(r)) choices.push(r);
+                }
+                choices.sort(() => Math.random() - 0.5);
+
+                choicesGrid.innerHTML = choices.map(shapeName => `
+                    <button class="ar-interact h-44 rounded-[2rem] bg-slate-900/60 border-2 border-gray-800/80 transition-all flex flex-col items-center justify-center gap-4 hover:border-indigo-500/60 hover:bg-slate-900 shadow-lg" onclick="verifyChoice('${shapeName}', this)">
+                        <div class="w-14 h-14">${getShapeSVG(shapeName, "#818cf8")}</div>
+                        <span class="text-2xl font-black text-white">${shapeName}</span>
+                    </button>
+                `).join('');
+            }
+            else if (currentGameIndex === 11 || currentGameIndex === 12) {
+                // الأشكال الإنجليزية
+                const targetIdx = Math.floor(Math.random() * SHAPES_LIST_EN.length);
+                currentTargetValue = SHAPES_LIST_EN[targetIdx];
+
+                speakTarget(currentTargetValue);
+
+                if (isAudioOnlyMode) {
+                    container.innerHTML = `<span class="text-6xl text-fuchsia-400 filter drop-shadow-[0_0_8px_#d946ef] animate-pulse">🔊</span>`;
+                    container.className = "w-40 h-40 rounded-full bg-fuchsia-500/10 border-2 border-fuchsia-500/30 flex items-center justify-center shadow-[0_0_30px_rgba(217,70,239,0.15)]";
+                } else {
+                    container.innerHTML = `<div class="w-20 h-20">${getShapeSVG(currentTargetValue, "#06b6d4")}</div>`;
+                    container.className = "w-40 h-40 rounded-full bg-cyan-500/10 border-2 border-cyan-500/30 flex items-center justify-center shadow-[0_0_30px_rgba(6,182,212,0.15)]";
+                }
+
+                choices = [currentTargetValue];
+                while (choices.length < 4) {
+                    const r = SHAPES_LIST_EN[Math.floor(Math.random() * SHAPES_LIST_EN.length)];
+                    if (!choices.includes(r)) choices.push(r);
+                }
+                choices.sort(() => Math.random() - 0.5);
+
+                choicesGrid.innerHTML = choices.map(shapeName => `
+                    <button class="ar-interact h-44 rounded-[2rem] bg-slate-900/60 border-2 border-gray-800/80 transition-all flex flex-col items-center justify-center gap-4 hover:border-cyan-500/60 hover:bg-slate-900 shadow-lg" onclick="verifyChoice('${shapeName}', this)">
+                        <div class="w-14 h-14">${getShapeSVG(shapeName, "#22d3ee")}</div>
+                        <span class="text-2xl font-black text-white">${shapeName}</span>
+                    </button>
+                `).join('');
+            }
+        }
+
+        function verifyChoice(selectedValue, element) {
+            const isEnglish = (currentGameIndex === 3 || currentGameIndex === 4 || currentGameIndex === 7 || currentGameIndex === 8 || currentGameIndex === 11 || currentGameIndex === 12);
+            
+            if (selectedValue === currentTargetValue) {
+                // اختيار سليم
+                gameScore += 10;
+                const scoreDisplay = document.getElementById('game-score-display');
+                if (scoreDisplay) scoreDisplay.innerText = gameScore;
+                
+                playSuccessSound();
+                triggerVisualFeedback(true, isEnglish ? "Excellent! +10 Points" : "ممتاز! إجابة صحيحة +10");
+                
+                element.classList.add('success-trigger', 'border-emerald-500', 'bg-emerald-950/40');
+                element.style.color = '#10b981';
+                
+                setTimeout(() => {
+                    nextGameRound();
+                }, 600);
+            } else {
+                // اختيار خاطئ
+                playErrorSound();
+                triggerVisualFeedback(false, isEnglish ? "Try again!" : "حاول مجدداً!");
+                
+                element.classList.add('error-trigger', 'border-rose-500', 'bg-rose-950/30');
+                element.style.color = '#ef4444';
+                
+                setTimeout(() => {
+                    element.classList.remove('error-trigger');
+                }, 300);
+            }
+        }
+
+        function endGameSession() {
+            clearInterval(gameTimerInterval);
+            
+            const isEnglish = (currentGameIndex === 3 || currentGameIndex === 4 || currentGameIndex === 7 || currentGameIndex === 8 || currentGameIndex === 11 || currentGameIndex === 12);
+            const overTitle = isEnglish ? "Time's Up!" : "انتهى الوقت!";
+            const scoreMsg = isEnglish ? "Your final score is:" : "مجموع نقاطك الرائعة:";
+            const ptsText = isEnglish ? "Points" : "نقطة";
+            const replayBtn = isEnglish ? "Replay 🔄" : "العب مجدداً 🔄";
+            const exitBtn = isEnglish ? "Exit 🚪" : "الخروج للقائمة 🚪";
+
+            const themeColor = isAudioOnlyMode ? "text-purple-400" : "text-cyan-400";
+            const borderCol = isAudioOnlyMode ? "border-purple-500/30 bg-purple-950/30" : "border-emerald-500/30 bg-emerald-950/30";
+            const textCol = isAudioOnlyMode ? "text-purple-400" : "text-emerald-400";
+            const btnColor = isAudioOnlyMode ? "bg-purple-600 hover:bg-purple-500 border-purple-400" : "bg-cyan-600 hover:bg-cyan-500 border-cyan-400";
+
+            gameContainer.innerHTML = `
+                <div class="flex flex-col items-center justify-center text-center max-w-2xl px-8">
+                    <div class="text-8xl mb-8 animate-bounce">🏆</div>
+                    <h2 class="text-6xl font-black mb-4 ${themeColor}">${overTitle}</h2>
+                    <p class="text-gray-400 text-2xl mb-10">${scoreMsg}</p>
+                    <div class="text-7xl font-black ${textCol} ${borderCol} border-2 px-12 py-6 rounded-[2rem] mb-12 shadow-[0_0_30px_rgba(16,185,129,0.3)]">
+                        ${gameScore} ${ptsText}
+                    </div>
+                    <div class="flex gap-6">
+                        <button class="ar-interact px-10 py-5 ${btnColor} rounded-full text-2xl font-bold border transition-all hover:scale-105" onclick="startGameSession()">
+                            ${replayBtn}
+                        </button>
+                        <button class="ar-interact px-10 py-5 bg-gray-800 hover:bg-gray-700 rounded-full text-2xl font-bold border border-gray-700 transition-all" onclick="closeGame()">
+                            ${exitBtn}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ==========================================
+        // 5. نظام تتبع حركة اليد والذكاء الاصطناعي (MediaPipe)
+        // مع خوارزمية تنعيم ديناميكية مخصصة لثبات المسافة البعيدة (6 متر)
+        // ==========================================
+        const videoElement = document.getElementById('webcam-video');
+        const cursor = document.getElementById('ar-cursor');
+        const cursorProgress = document.getElementById('cursor-progress');
+        const arStatusText = document.getElementById('ar-status-text');
+        const scrollContainer = document.getElementById('scroll-container');
+
+        const DWELL_TIME = 1000; // وقت الوقوف التفاعلي لإتمام النقرة الحركية (ثانية واحدة)
+        let hoverStartTime = 0;
+        let hoveredElement = null;
+        let activeStream = null;
+
+        // متغيرات التنعيم الفائق للتحكم المستقيم (سيده)
+        let smoothX = window.innerWidth / 2;
+        let smoothY = window.innerHeight / 2;
+        let cursorSize = 65; // الحجم الافتراضي للمؤشر
+
+        // دالة تفاعلية لحجم المؤشر (+ / -) عبر اليد أو الماوس مع تفعيل تكبير وتصغير الدائرة الزرقاء
+        function adjustCursorSize(delta) {
+            cursorSize = Math.max(25, Math.min(130, cursorSize + delta));
+            cursor.style.width = `${cursorSize}px`;
+            cursor.style.height = `${cursorSize}px`;
+
+            // تكبير وتصغير الدائرة الزرقاء المركزية (cursor-dot) بالتناسب المباشر
+            const dot = cursor.querySelector('.cursor-dot');
+            if (dot) {
+                const dotSize = Math.max(8, Math.round(cursorSize * 0.28));
+                dot.style.width = `${dotSize}px`;
+                dot.style.height = `${dotSize}px`;
+                dot.style.boxShadow = `0 0 ${dotSize * 1.25}px #22d3ee, 0 0 ${dotSize * 2.5}px #06b6d4`;
+            }
+        }
+
+        // إعداد وتدريب خوارزمية كشف اليد
+        const hands = new Hands({locateFile: (file) => {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+        }});
+
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.65,
+            minTrackingConfidence: 0.65
+        });
+
+        hands.onResults(onHandResults);
+
+        // تحميل ودعم الأصوات العربية والإنجليزية بنجاح
+        let arabicVoice = null;
+        let englishVoice = null;
+        
+        function setupSpeechVoices() {
+            if (!('speechSynthesis' in window)) return;
+            const voices = window.speechSynthesis.getVoices();
+            arabicVoice = voices.find(v => v.lang.startsWith('ar') || v.lang.includes('ar-SA') || v.lang.includes('ar-EG'));
+            englishVoice = voices.find(v => v.lang.startsWith('en') || v.lang.includes('en-US') || v.lang.includes('en-GB'));
+        }
+
+        if ('speechSynthesis' in window) {
+            setupSpeechVoices();
+            window.speechSynthesis.onvoiceschanged = setupSpeechVoices;
+        }
+
+        // تنظيف جلسات الكاميرا لمنع Device in use
+        function stopAllCameraActivities() {
+            if (activeStream) {
+                activeStream.getTracks().forEach(track => track.stop());
+                activeStream = null;
+            }
+            if (videoElement.srcObject) {
+                videoElement.srcObject.getTracks().forEach(track => track.stop());
+                videoElement.srcObject = null;
+            }
+        }
+
+        // الإقلاع التلقائي الآمن للمستشعرات
+        async function bootCameraStream() {
+            stopAllCameraActivities();
+            try {
+                activeStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        width: { ideal: 640 },
+                        height: { ideal: 480 },
+                        facingMode: "user"
+                    },
+                    audio: false
+                });
+
+                videoElement.srcObject = activeStream;
+                await videoElement.play();
+
+                arStatusText.innerText = "نظام التوجيه التفاعلي نشط";
+                cursor.style.display = 'block';
+
+                processFrames();
+            } catch (err) {
+                console.error("Camera access failed:", err);
+                if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+                    arStatusText.innerText = "الكاميرا قيد الاستخدام بصفحة أخرى! يرجى إغلاقها وتحديث الصفحة.";
+                } else if (err.name === 'NotAllowedError') {
+                    arStatusText.innerText = "تم حظر إذن الكاميرا. يرجى السماح به من عنوان المتصفح!";
+                } else {
+                    arStatusText.innerText = "فشل تشغيل الكاميرا: " + err.message;
+                }
+                arStatusText.classList.replace('text-emerald-400', 'text-red-400');
+                const dot = document.querySelector('.status-dot');
+                if (dot) dot.classList.replace('bg-emerald-500', 'bg-red-500');
+            }
+        }
+
+        let isFrameInProcess = false;
+        async function processFrames() {
+            if (!activeStream) return;
+            if (videoElement.readyState === videoElement.HAVE_ENOUGH_DATA && !isFrameInProcess) {
+                isFrameInProcess = true;
+                try {
+                    await hands.send({ image: videoElement });
+                } catch (e) {
+                    console.error(e);
+                }
+                isFrameInProcess = false;
+            }
+            requestAnimationFrame(processFrames);
+        }
+
+        window.addEventListener('load', bootCameraStream);
+        window.addEventListener('beforeunload', stopAllCameraActivities);
+        window.addEventListener('unload', stopAllCameraActivities);
+
+        function onHandResults(results) {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const indexTip = results.multiHandLandmarks[0][8]; // رصد موقع طرف الإصبع السبابة
+                
+                // الإحداثيات الأساسية الخام الملتقطة من مستشعر الكاميرا
+                const rawX = (1 - indexTip.x) * window.innerWidth;
+                const rawY = indexTip.y * window.innerHeight;
+
+                // حساب المسافة اللحظية بين الإحداثيات الحالية والمستهدفة لتحديد معامل التنعيم ديناميكياً
+                // عند المسافة الكبيرة (6 متر) تكون التذبذبات صغيرة؛ مرشح التنعيم يمنع أي ارتعاش تماماً
+                const distance = Math.hypot(rawX - smoothX, rawY - smoothY);
+                
+                // معامل ديناميكي: تنعيم فائق للمسافات الصغيرة لتثبيت النقر، واستجابة سريعة للنقل العريض
+                const dynamicSmoothFactor = Math.min(0.22, 0.045 + (distance / 450) * 0.165);
+                
+                smoothX += (rawX - smoothX) * dynamicSmoothFactor;
+                smoothY += (rawY - smoothY) * dynamicSmoothFactor;
+
+                // تطبيق التعديل الحركي للمؤشر
+                cursor.style.left = `${smoothX}px`;
+                cursor.style.top = `${smoothY}px`;
+
+                // تمرير القائمة الذكية بنعومة واستقامة تامة عند حواف الشاشة
+                if (!isGameRunning) {
+                    const topLimit = window.innerHeight * 0.18;
+                    const bottomLimit = window.innerHeight * 0.82;
+                    
+                    if (smoothY < topLimit) {
+                        const intensity = (topLimit - smoothY) / topLimit;
+                        scrollContainer.scrollTop -= intensity * 24; 
+                    } else if (smoothY > bottomLimit) {
+                        const intensity = (smoothY - bottomLimit) / (window.innerHeight - bottomLimit);
+                        scrollContainer.scrollTop += intensity * 24; 
+                    }
+                }
+
+                // الكشف الفوري عن العناصر التفاعلية تحت إحداثيات المؤشر المُنعم
+                cursor.style.display = 'none';
+                const itemUnderCursor = document.elementFromPoint(smoothX, smoothY);
+                cursor.style.display = 'block';
+
+                const targetElement = itemUnderCursor ? itemUnderCursor.closest('.ar-interact') : null;
+
+                if (targetElement) {
+                    if (targetElement !== hoveredElement) {
+                        if (hoveredElement) hoveredElement.classList.remove('ar-hover');
+                        hoveredElement = targetElement;
+                        hoveredElement.classList.add('ar-hover');
+                        hoverStartTime = performance.now();
+                        cursorProgress.style.strokeDashoffset = 170;
+                    } else {
+                        const elapsed = performance.now() - hoverStartTime;
+                        const progress = Math.max(0, 170 - (elapsed / DWELL_TIME) * 170);
+                        cursorProgress.style.strokeDashoffset = progress;
+
+                        if (elapsed >= DWELL_TIME) {
+                            // نقرة ذكية ناجحة
+                            hoveredElement.click();
+                            hoverStartTime = performance.now() + 1000; // منع النقرات المكررة اللحظية
+                            cursorProgress.style.strokeDashoffset = 170;
+                        }
+                    }
+                } else {
+                    if (hoveredElement) {
+                        hoveredElement.classList.remove('ar-hover');
+                        hoveredElement = null;
+                    }
+                    cursorProgress.style.strokeDashoffset = 170;
+                }
+            } else {
+                cursor.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>
